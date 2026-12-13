@@ -6,10 +6,15 @@ const icons=['coffee','chart','car','person','grid','chip','game','link','globe'
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const secret=()=>process.env.GREENHUB_ADMIN_TOKEN||'';
-const configured=()=>Boolean((process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL)&&(process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN));
+// Accept Vercel's project-prefixed Upstash integration variables as a pair.
+function redisConfig(){
+ const e=process.env;
+ const pairs=[[e.GREENMEDIA_KV_REST_API_URL,e.GREENMEDIA_KV_REST_API_TOKEN],[e.UPSTASH_REDIS_REST_URL,e.UPSTASH_REDIS_REST_TOKEN],[e.KV_REST_API_URL,e.KV_REST_API_TOKEN]];
+ return pairs.find(([url,token])=>url&&token)||[];
+}
+const configured=()=>redisConfig().length===2;
 async function redis(...cmd){
- const url=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL;
- const token=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
+ const [url,token]=redisConfig();
  if(!url||!token)throw fail(503,'Connect the Redis database in Vercel first.');
  const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(cmd),signal:AbortSignal.timeout(8000)});
  const j=await r.json();if(!r.ok||j.error)throw fail(503,'Database temporarily unavailable.');return j.result;
